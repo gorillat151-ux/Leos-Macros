@@ -1,0 +1,429 @@
+import sys
+import time
+import subprocess
+from pathlib import Path
+from datetime import datetime
+
+from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
+from PyQt6.QtNetwork import QLocalServer, QLocalSocket
+from PyQt6.QtWidgets import (
+    QApplication, QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLabel,
+    QMainWindow, QMenu, QMessageBox, QPushButton, QSystemTrayIcon, QVBoxLayout,
+    QWidget, QSpinBox, QTabWidget,
+)
+
+from drag_worker import DragWorker, KEYS
+from crosshair import CrosshairOverlay, CrosshairDesigner, DEFAULT_CROSSHAIR
+import settings_store as store
+
+SERVER = "FortniteDragSettingsLeona"
+
+
+def duration(seconds):
+    seconds = max(0, int(seconds))
+    return f"{seconds // 3600:02}:{seconds // 60 % 60:02}:{seconds % 60:02}"
+
+
+def make_icon():
+    pix = QPixmap(32, 32)
+    pix.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pix)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setBrush(QColor("#42b8e8"))
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.drawEllipse(3, 3, 26, 26)
+    painter.end()
+    return QIcon(pix)
+
+
+def fortnite_foreground():
+    """True if the foreground window title contains 'fortnite'."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        hwnd = user32.GetForegroundWindow()
+        if not hwnd:
+            return False
+        buf = ctypes.create_unicode_buffer(512)
+        user32.GetWindowTextW(hwnd, buf, 512)
+        return "fortnite" in buf.value.lower()
+    except Exception:
+        return False
+
+
+class ClockBar(QLabel):
+    def __init__(self, worker):
+        super().__init__()
+        self.worker = worker
+        self.settings = worker.settings
+        # Session time only counts while Fortnite is foreground
+        self.accumulated = 0.0          # seconds already counted
+        self.segment_start = None       # monotonic when current Fortnite segment began
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.Tool
+            | Qt.WindowType.WindowTransparentForInput
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setStyleSheet(
+            "QLabel { background: #18212e; color: #e8f2ff; border: 1px solid #39495c; "
+            "border-radius: 8px; padding: 7px 12px; font: 600 12px 'Segoe UI'; }"
+        )
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.tick)
+        self.timer.start(1000)
+        self.apply(self.settings)
+
+    def apply(self, settings):
+        self.settings = settings.copy()
+        self.tick()
+        self.setVisible(settings["overlay"])
+
+    def _session_seconds(self):
+        now = time.monotonic()
+        active = fortnite_foreground()
+        if active:
+            if self.segment_start is None:
+                self.segment_start = now
+            return self.accumulated + (now - self.segment_start)
+        else:
+            if self.segment_start is not None:
+                self.accumulated += now - self.segment_start
+                self.segment_start = None
+            return self.accumulated
+
+    def tick(self):
+        parts = []
+        if self.settings["clock"]:
+            parts.append(f"{datetime.now():%H:%M:%S}")
+        if self.settings["elapsed"]:
+            parts.append("Time " + duration(self._session_seconds()))
+        if self.settings["counter"]:
+            parts.append(f"Select {self.worker.sent_count}")
+        self.setText("   |   ".join(parts) or "Leos Macros")
+        self.adjustSize()
+        area = QApplication.primaryScreen().availableGeometry()
+        pos = self.settings["position"]
+        x = area.left() + 12 if "left" in pos else area.right() - self.width() - 11
+        y = area.top() + 12 if "Top" in pos else area.bottom() - self.height() - 11
+        self.move(x, y)
+
+
+STYLE = """
+QMainWindow, QWidget#root { background: #151c27; color: #e5edf7; }
+QLabel, QCheckBox { color: #e5edf7; font: 13px 'Segoe UI'; }
+QLabel#heading { font: 600 22px 'Segoe UI'; color: #f2f7ff; }
+QLabel#sub { color: #a4b4c8; }
+QComboBox, QPushButton, QSpinBox {
+    background: #243244; color: #e5edf7; border: 1px solid #42546b;
+    border-radius: 6px; padding: 7px 12px;
+}
+QComboBox QAbstractItemView { background: #243244; color: #e5edf7; selection-background-color: #37648b; }
+QPushButton#save { background: #237ca6; border-color: #389bc9; font-weight: 600; }
+QPushButton:hover { border-color: #63c4f0; }
+QTabWidget::pane { border: 1px solid #2a3544; border-radius: 6px; top: -1px; }
+QTabBar::tab {
+    background: #1c2634; color: #a4b4c8; padding: 8px 18px;
+    border: 1px solid #2a3544; border-bottom: none; border-top-left-radius: 6px;
+    border-top-right-radius: 6px; margin-right: 2px;
+}
+QTabBar::tab:selected { background: #243244; color: #e5edf7; }
+QGroupBox {
+    color: #e5edf7; font: 600 13px 'Segoe UI';
+    border: 1px solid #2a3544; border-radius: 6px; margin-top: 10px; padding-top: 12px;
+}
+QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; }
+"""
+
+
+class DragTab(QWidget):
+    def __init__(self, worker, parent=None):
+        super().__init__(parent)
+        self.worker = worker
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(10)
+
+        self.enabled = QCheckBox("Enable drag")
+        layout.addWidget(self.enabled)
+
+        form = QFormLayout()
+        self.trigger = QComboBox()
+        self.select = QComboBox()
+        for box in (self.trigger, self.select):
+            for key in KEYS:
+                box.addItem(key.upper(), key)
+        form.addRow("Edit key", self.trigger)
+        form.addRow("Select key", self.select)
+
+        self.delay = QSpinBox()
+        self.delay.setRange(0, 80)
+        self.delay.setSuffix(" ms")
+        form.addRow("Selection delay", self.delay)
+
+        self.position = QComboBox()
+        self.position.addItems(store.POSITIONS)
+        form.addRow("Overlay position", self.position)
+        layout.addLayout(form)
+
+        self.overlay = QCheckBox("Show overlay")
+        self.clock = QCheckBox("Show current time")
+        self.elapsed = QCheckBox("Show session time")
+        self.counter = QCheckBox("Show selection count")
+        for box in (self.overlay, self.clock, self.elapsed, self.counter):
+            layout.addWidget(box)
+
+        self.status = QLabel("")
+        self.status.setObjectName("sub")
+        layout.addWidget(self.status)
+        layout.addStretch()
+
+    def fill(self, settings: dict):
+        for key in ("enabled", "overlay", "clock", "elapsed", "counter"):
+            getattr(self, key).setChecked(settings[key])
+        for key in ("trigger", "select"):
+            box = getattr(self, key)
+            box.setCurrentIndex(box.findData(settings[key]))
+        self.position.setCurrentText(settings["position"])
+        self.delay.setValue(settings["delay_ms"])
+
+    def collect(self) -> dict:
+        data = {
+            key: getattr(self, key).isChecked()
+            for key in ("enabled", "overlay", "clock", "elapsed", "counter")
+        }
+        data.update(
+            trigger=self.trigger.currentData(),
+            select=self.select.currentData(),
+            position=self.position.currentText(),
+            delay_ms=self.delay.value(),
+        )
+        return data
+
+    def update_status(self):
+        if self.worker.error:
+            self.status.setText("Input error: " + self.worker.error)
+        else:
+            state = "Enabled" if self.worker.enabled.is_set() else "Disabled"
+            self.status.setText(f"{state}  |  Selections sent: {self.worker.sent_count}")
+
+
+class SettingsWindow(QMainWindow):
+    def __init__(self, worker, bar, crosshair_overlay, on_save):
+        super().__init__()
+        self.worker = worker
+        self.bar = bar
+        self.crosshair_overlay = crosshair_overlay
+        self.on_save = on_save
+
+        self.setWindowTitle("Leos Macros")
+        self.setWindowIcon(make_icon())
+        self.setMinimumSize(520, 560)
+        self.setStyleSheet(STYLE)
+
+        root = QWidget()
+        root.setObjectName("root")
+        self.setCentralWidget(root)
+        layout = QVBoxLayout(root)
+        layout.setContentsMargins(20, 16, 20, 16)
+        layout.setSpacing(10)
+
+        heading = QLabel("Leos Macros")
+        heading.setObjectName("heading")
+        layout.addWidget(heading)
+        subtitle = QLabel("Drag · Custom Crosshair")
+        subtitle.setObjectName("sub")
+        layout.addWidget(subtitle)
+
+        build = QPushButton("Open shortcut build file")
+        build.clicked.connect(self.open_shortcut_build_file)
+        layout.addWidget(build)
+
+        self.tabs = QTabWidget()
+        layout.addWidget(self.tabs)
+
+        self.drag_tab = DragTab(worker)
+        self.tabs.addTab(self.drag_tab, "Drag")
+
+        self.crosshair_designer = CrosshairDesigner()
+        self.crosshair_designer.configChanged.connect(self._live_crosshair)
+        self.tabs.addTab(self.crosshair_designer, "Crosshair")
+
+        self.status = QLabel("")
+        self.status.setObjectName("sub")
+        layout.addWidget(self.status)
+
+        buttons = QHBoxLayout()
+        reset = QPushButton("Defaults")
+        reset.clicked.connect(self._defaults)
+        save = QPushButton("Save settings")
+        save.setObjectName("save")
+        save.clicked.connect(self.save)
+        buttons.addWidget(reset)
+        buttons.addStretch()
+        buttons.addWidget(save)
+        layout.addLayout(buttons)
+
+        self.fill(worker.settings)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.drag_tab.update_status)
+        self.drag_tab.update_status()
+
+    def open_shortcut_build_file(self):
+        script = Path(__file__).resolve().parent.parent / "BuildShortcut.bat"
+        try:
+            subprocess.Popen(["notepad.exe", str(script)])
+        except OSError as exc:
+            QMessageBox.warning(self, "Could not open build file", str(exc))
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.timer.start(1000)
+        self.drag_tab.update_status()
+
+    def hideEvent(self, event):
+        self.timer.stop()
+        super().hideEvent(event)
+
+    def _live_crosshair(self, cfg: dict):
+        self.crosshair_overlay.apply(cfg)
+
+    def fill(self, settings: dict):
+        self.drag_tab.fill(settings)
+        ch = settings.get("crosshair", DEFAULT_CROSSHAIR)
+        self.crosshair_designer.set_config(ch)
+        self.crosshair_overlay.apply(ch)
+
+    def _defaults(self):
+        self.fill(store.DEFAULTS)
+
+    def save(self):
+        drag = self.drag_tab.collect()
+        if drag["trigger"] == drag["select"]:
+            QMessageBox.warning(self, "Settings", "Choose two different keys for Drag.")
+            return
+        data = {**drag, "crosshair": self.crosshair_designer.get_config()}
+        try:
+            store.save(data)
+        except OSError as exc:
+            QMessageBox.warning(self, "Save failed", str(exc))
+            return
+        self.on_save(data)
+        self.status.setText("Settings saved.")
+
+    def closeEvent(self, event):
+        event.ignore()
+        self.hide()
+
+    def show_settings(self):
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+
+def main():
+    app = QApplication(sys.argv)
+    app.setQuitOnLastWindowClosed(False)
+
+    socket = QLocalSocket()
+    socket.connectToServer(SERVER)
+    if socket.waitForConnected(500):
+        socket.write(b"show")
+        socket.waitForBytesWritten(500)
+        socket.disconnectFromServer()
+        return 0
+
+    server = QLocalServer(app)
+    if not server.listen(SERVER):
+        QLocalServer.removeServer(SERVER)
+        if not server.listen(SERVER):
+            QMessageBox.warning(None, "Leos Macros", "Could not start settings server.")
+            return 1
+
+    settings = store.load()
+
+    worker = DragWorker(settings)
+    bar = ClockBar(worker)
+    crosshair_overlay = CrosshairOverlay()
+    crosshair_overlay.apply(settings.get("crosshair", DEFAULT_CROSSHAIR))
+
+    icon = make_icon()
+    tray = QSystemTrayIcon(icon, app)
+    tray.setToolTip("Leos Macros")
+    menu = QMenu()
+
+    def apply(data):
+        worker.configure(data)
+        bar.apply(data)
+        crosshair_overlay.apply(data.get("crosshair", DEFAULT_CROSSHAIR))
+        enabled_action.setChecked(data["enabled"])
+
+    window = SettingsWindow(worker, bar, crosshair_overlay, apply)
+
+    open_action = menu.addAction("Open settings")
+    open_action.triggered.connect(window.show_settings)
+
+    enabled_action = QAction("Enable drag", menu)
+    enabled_action.setCheckable(True)
+    enabled_action.setChecked(settings["enabled"])
+
+    def toggle(checked):
+        data = worker.settings.copy()
+        data["enabled"] = checked
+        data["crosshair"] = window.crosshair_designer.get_config()
+        try:
+            store.save(data)
+        except OSError as exc:
+            QMessageBox.warning(window, "Save failed", str(exc))
+            enabled_action.setChecked(worker.settings["enabled"])
+            return
+        worker.configure(data)
+        window.drag_tab.enabled.setChecked(checked)
+
+    enabled_action.triggered.connect(toggle)
+    menu.addAction(enabled_action)
+    menu.addSeparator()
+    menu.addAction("Quit").triggered.connect(app.quit)
+    tray.setContextMenu(menu)
+    tray.activated.connect(
+        lambda reason: window.show_settings()
+        if reason == QSystemTrayIcon.ActivationReason.DoubleClick
+        else None
+    )
+
+    if QSystemTrayIcon.isSystemTrayAvailable():
+        tray.show()
+    else:
+        window.closeEvent = lambda event: (event.accept(), app.quit())
+
+    def receive():
+        connection = server.nextPendingConnection()
+        if connection:
+            connection.readyRead.connect(
+                lambda: (
+                    connection.readAll(),
+                    window.show_settings(),
+                    connection.disconnectFromServer(),
+                )
+            )
+            connection.disconnected.connect(connection.deleteLater)
+            if connection.bytesAvailable():
+                connection.readAll()
+                window.show_settings()
+                connection.disconnectFromServer()
+
+    server.newConnection.connect(receive)
+
+    worker.start()
+    app.aboutToQuit.connect(worker.stop)
+    app.aboutToQuit.connect(server.close)
+
+    window.show_settings()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,117 @@
+import json
+import os
+from pathlib import Path
+import tempfile
+from drag_worker import KEYS
+from crosshair import DEFAULT_CROSSHAIR
+
+PATH = Path(__file__).resolve().parent.parent / "settings.json"
+
+DEFAULTS = dict(
+    trigger="e",
+    select="ä",
+    enabled=True,
+    overlay=True,
+    clock=True,
+    elapsed=True,
+    counter=False,
+    position="Top left",
+    delay_ms=16,
+    crosshair=DEFAULT_CROSSHAIR.copy(),
+)
+
+POSITIONS = ("Top left", "Top right", "Bottom left", "Bottom right")
+
+
+def _validate_crosshair(data) -> dict:
+    result = DEFAULT_CROSSHAIR.copy()
+    if not isinstance(data, dict):
+        return result
+    if isinstance(data.get("enabled"), bool):
+        result["enabled"] = data["enabled"]
+    if data.get("shape") in (
+        "Cross", "Dot", "Circle", "Cross + Dot", "T-Shape", "Plus Thin", "Chevron"
+    ):
+        result["shape"] = data["shape"]
+    for key, lo, hi in (
+        ("size", 1, 80),
+        ("thickness", 1, 20),
+        ("gap", 0, 40),
+        ("outline_thickness", 0, 8),
+        ("center_dot_size", 1, 12),
+        ("rotation", 0, 359),
+        ("offset_x", -200, 200),
+        ("offset_y", -200, 200),
+    ):
+        v = data.get(key)
+        if type(v) is int and lo <= v <= hi:
+            result[key] = v
+    if isinstance(data.get("outline"), bool):
+        result["outline"] = data["outline"]
+    if isinstance(data.get("center_dot"), bool):
+        result["center_dot"] = data["center_dot"]
+    for key in ("color", "outline_color"):
+        c = data.get(key)
+        if isinstance(c, str) and c.startswith("#") and len(c) in (4, 7, 9):
+            result[key] = c
+    op = data.get("opacity")
+    if isinstance(op, (int, float)) and 0.0 <= float(op) <= 1.0:
+        result["opacity"] = float(op)
+    return result
+
+
+def validate(data):
+    result = {
+        "trigger": DEFAULTS["trigger"],
+        "select": DEFAULTS["select"],
+        "enabled": DEFAULTS["enabled"],
+        "overlay": DEFAULTS["overlay"],
+        "clock": DEFAULTS["clock"],
+        "elapsed": DEFAULTS["elapsed"],
+        "counter": DEFAULTS["counter"],
+        "position": DEFAULTS["position"],
+        "delay_ms": DEFAULTS["delay_ms"],
+        "crosshair": DEFAULT_CROSSHAIR.copy(),
+    }
+    if not isinstance(data, dict):
+        return result
+
+    for key in ("trigger", "select"):
+        if data.get(key) in KEYS:
+            result[key] = data[key]
+    for key in ("enabled", "overlay", "clock", "elapsed", "counter"):
+        if isinstance(data.get(key), bool):
+            result[key] = data[key]
+    delay = data.get("delay_ms")
+    if type(delay) is int and 0 <= delay <= 80:
+        result["delay_ms"] = delay
+    if data.get("position") in POSITIONS:
+        result["position"] = data["position"]
+    if result["trigger"] == result["select"]:
+        result["trigger"], result["select"] = "e", "ä"
+
+    result["crosshair"] = _validate_crosshair(data.get("crosshair"))
+    return result
+
+
+def load():
+    try:
+        return validate(json.loads(PATH.read_text(encoding="utf-8-sig")))
+    except (OSError, ValueError):
+        return validate({})
+
+
+def save(settings):
+    temp = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=PATH.parent, delete=False
+        ) as file:
+            temp = Path(file.name)
+            json.dump(validate(settings), file, indent=2, ensure_ascii=False)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temp, PATH)
+    finally:
+        if temp:
+            temp.unlink(missing_ok=True)
