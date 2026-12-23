@@ -5,11 +5,12 @@ try {
     $dotnet = if (Test-Path -LiteralPath $localDotnet) { $localDotnet } else { (Get-Command dotnet -ErrorAction Stop).Source }
     if (Test-Path -LiteralPath $localDotnet) { $env:DOTNET_ROOT = Join-Path $PSScriptRoot '.dotnet' }
     $exe = Join-Path $PSScriptRoot 'native\bin\Release\net10.0-windows\LeosMacros.exe'
+    $assembly = [IO.Path]::ChangeExtension($exe, '.dll')
     $sources = Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'native') -File |
         Where-Object { $_.Extension -in '.cs', '.csproj' }
-    $build = -not (Test-Path -LiteralPath $exe)
+    $build = -not (Test-Path -LiteralPath $exe) -or -not (Test-Path -LiteralPath $assembly)
     if (-not $build) {
-        $builtAt = (Get-Item -LiteralPath $exe).LastWriteTimeUtc
+        $builtAt = (Get-Item -LiteralPath $assembly).LastWriteTimeUtc
         $build = @($sources | Where-Object LastWriteTimeUtc -GT $builtAt).Count -gt 0
     }
     if ($build) {
