@@ -1,18 +1,25 @@
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 try {
-    if (-not (Test-Path '.venv\Scripts\python.exe')) {
-        py -3 -m venv .venv
-        if ($LASTEXITCODE -ne 0) { throw 'Python-Umgebung konnte nicht erstellt werden.' }
+    $localDotnet = Join-Path $PSScriptRoot '.dotnet\dotnet.exe'
+    $dotnet = if (Test-Path -LiteralPath $localDotnet) { $localDotnet } else { (Get-Command dotnet -ErrorAction Stop).Source }
+    if (Test-Path -LiteralPath $localDotnet) { $env:DOTNET_ROOT = Join-Path $PSScriptRoot '.dotnet' }
+    $exe = Join-Path $PSScriptRoot 'native\bin\Release\net10.0-windows\LeosMacros.exe'
+    $sources = Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'native') -File |
+        Where-Object { $_.Extension -in '.cs', '.csproj' }
+    $build = -not (Test-Path -LiteralPath $exe)
+    if (-not $build) {
+        $builtAt = (Get-Item -LiteralPath $exe).LastWriteTimeUtc
+        $build = @($sources | Where-Object LastWriteTimeUtc -GT $builtAt).Count -gt 0
     }
-    & '.\.venv\Scripts\python.exe' -c 'import PyQt6' 2>$null
-    if ($LASTEXITCODE -ne 0) {
-        & '.\.venv\Scripts\python.exe' -m pip install -r app\requirements.txt
-        if ($LASTEXITCODE -ne 0) { throw 'PyQt6 konnte nicht installiert werden.' }
+    if ($build) {
+        & $dotnet build (Join-Path $PSScriptRoot 'native\LeosMacros.csproj') -c Release --nologo
+        if ($LASTEXITCODE -ne 0) { throw 'Build failed. Install the .NET 10 SDK from https://dotnet.microsoft.com/download/dotnet/10.0.' }
     }
-    Start-Process -FilePath "$PSScriptRoot\.venv\Scripts\pythonw.exe" -ArgumentList ('"' + (Join-Path $PSScriptRoot 'app\launcher.py') + '"') -WorkingDirectory $PSScriptRoot -WindowStyle Hidden
+    $env:LEOS_MACROS_HOME = $PSScriptRoot
+    Start-Process -FilePath $exe -WorkingDirectory $PSScriptRoot -WindowStyle Hidden
 } catch {
     $_ | Out-File -Append -Encoding utf8 startup.log
-    (New-Object -ComObject WScript.Shell).Popup("Start fehlgeschlagen. Siehe startup.log im Projektordner.", 0, "Fortnite Drag", 16) | Out-Null
+    (New-Object -ComObject WScript.Shell).Popup('Start failed. Install the .NET 10 SDK and check startup.log.', 0, 'Leos Macros', 16) | Out-Null
     exit 1
 }

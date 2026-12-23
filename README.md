@@ -1,48 +1,45 @@
 # Leos Macros
 
-Windows-Desktop-App mit Drag-Macro und anpassbarem Custom Crosshair. Die Oberfläche basiert auf Python und PyQt6.
+Windows-Desktop-App mit Drag-Macro und Custom Crosshair. Die aktuelle Oberfläche läuft mit C# und .NET 10 Windows Forms.
 
-## Funktionen
+## Start
 
-- Drag-Macro mit einstellbaren Tasten und Verzögerung
-- Statusanzeige mit Uhr, Sitzungszeit und Zähler
-- Custom Crosshair mit Live-Vorschau und transparentem Overlay
-- Formen, Größe, Dicke, Abstand, Farbe, Kontur, Deckkraft und Position
-- Crosshair als JSON importieren und exportieren oder als PNG exportieren
-- System-Tray und lokal gespeicherte Einstellungen
-- Windows-Desktop-Verknüpfung über BuildShortcut.bat erstellen
-
-## Funktionsweise
-
-Das Drag-Macro erkennt die eingestellte Edit-Taste und hält nach der eingestellten Verzögerung die Select-Taste. Beim Loslassen wird sie freigegeben. Spiele können synthetische Eingaben ignorieren.
-
-Das Crosshair wird als separates Overlay dargestellt. Änderungen werden in der Vorschau sichtbar. Das Overlay zeichnet bei Änderungen neu, um unnötige Zeichenarbeit zu reduzieren. Ein FPS-Boost im Spiel wurde bisher nicht gemessen und wird nicht garantiert.
-
-## Installation und Start
-
-1. Windows und Python 3 installieren.
-2. Repository herunterladen und vollständig entpacken.
-3. Start.ps1 mit PowerShell starten. Das Skript richtet bei Bedarf die Python-Umgebung ein und installiert die Abhängigkeiten.
-4. Über „Open shortcut build file“ lässt sich die Batch-Datei in Notepad ansehen. BuildShortcut.bat per Doppelklick ausführen, um die Desktop-Verknüpfung zu erstellen.
+1. Windows und das [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) installieren.
+2. Repository vollständig herunterladen und entpacken.
+3. `Start.ps1` mit PowerShell starten. Beim ersten Start wird die C#-App gebaut. Bei Änderungen am Quellcode wird sie erneut gebaut.
+4. `BuildShortcut.bat` erstellt die Desktop-Verknüpfung. Der Button in der App öffnet die Batch-Datei in Notepad.
 
 Die Verknüpfung verweist auf den Projektordner. Nach einem Umzug erneut erstellen.
 
+## Funktionen
+
+- Drag-Macro mit einstellbaren Edit- und Select-Tasten sowie Verzögerung
+- Uhr, Sitzungszeit und Auswahlzähler als Overlay
+- Custom Crosshair mit Live-Vorschau, Formen, Farbe, Kontur, Größe, Rotation und Position
+- Crosshair als JSON importieren und exportieren oder als PNG speichern
+- System-Tray und lokale Einstellungen
+
+Das Drag-Macro reagiert auf die eingestellte Edit-Taste, wenn Fortnite im Vordergrund ist. Nach der Verzögerung wird die Select-Taste gehalten und beim Loslassen freigegeben. Spiele können synthetische Eingaben ignorieren. Vor der Nutzung die Regeln des Spiels prüfen.
+
+## Leistung
+
+Die C#-Version verwendet Windows Forms und zeichnet das Crosshair bei Änderungen neu. In einem einzelnen lokalen Leerlaufvergleich der Einstellungsfenster wurden rund 14,8 MB privater Speicher für C# und 24,5 MB für Python gemessen. Die Worker und Overlays waren dabei deaktiviert. Ein FPS-Gewinn im Spiel wurde nicht gemessen und ist nicht garantiert.
+
 ## Projektstruktur
 
-- app/ enthält die Anwendung und requirements.txt.
-- tests/ enthält die automatisierten Tests.
-- Start.ps1 startet die Anwendung.
-- BuildShortcut.bat und BuildShortcut.ps1 erstellen die Verknüpfung.
+- `native/` enthält die aktuelle C#-App.
+- `app/` enthält die frühere Python/PyQt6-Version als Referenz.
+- `tests/` enthält die Tests der Python-Version.
+- `Start.ps1` baut und startet die C#-App.
+- `BuildShortcut.bat` und `BuildShortcut.ps1` erstellen die Verknüpfung.
 
-Einstellungen und Logs bleiben lokal. Private Obsidian-Notizen und die virtuelle Umgebung sind über .gitignore ausgeschlossen.
+Lokale Einstellungen, Logs, Build-Ausgaben und private Obsidian-Notizen sind über `.gitignore` ausgeschlossen.
 
-## Tests
-
-Nach dem ersten Start im Projektordner ausführen
+## C# bauen und testen
 
 ```powershell
-$env:PYTHONPATH = (Resolve-Path app).Path
-& .\.venv\Scripts\python.exe -m unittest discover -s tests
+dotnet build native/LeosMacros.csproj -c Release
+dotnet run --project native/LeosMacros.csproj -c Release -- --smoke-test
 ```
 
-Vor der Verwendung die Regeln des jeweiligen Spiels prüfen. Eingabeautomatisierung und Overlays können gegen Spielregeln verstoßen.
+Die Python-Tests können separat mit Python 3 und den Abhängigkeiten aus `app/requirements.txt` ausgeführt werden.
