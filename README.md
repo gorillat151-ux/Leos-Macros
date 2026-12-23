@@ -1,13 +1,15 @@
 # Leos Macros
 
-Windows-Desktop-App mit Drag-Macro und Custom Crosshair. Die aktuelle Oberfläche läuft mit C# und .NET 10 Windows Forms.
+Windows-Desktop-App mit Drag-Macro und Custom Crosshair. Die aktuelle Oberfläche läuft mit Python und PyQt6.
 
 ## Start
 
-1. Windows und das [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) installieren.
+1. Windows und Python 3 installieren.
 2. Repository vollständig herunterladen und entpacken.
-3. `Start.ps1` mit PowerShell starten. Beim ersten Start wird die C#-App gebaut. Bei Änderungen am Quellcode wird sie erneut gebaut.
+3. `Start.ps1` mit PowerShell starten. Beim ersten Start wird eine virtuelle Python-Umgebung eingerichtet und bei Bedarf PyQt6 installiert.
 4. `BuildShortcut.bat` erstellt die Desktop-Verknüpfung. Der Button in der App öffnet die Batch-Datei in Notepad.
+
+Das Schließen des Einstellungsfensters beendet die App samt Overlays.
 
 Die Verknüpfung verweist auf den Projektordner. Nach einem Umzug erneut erstellen.
 
@@ -16,6 +18,7 @@ Die Verknüpfung verweist auf den Projektordner. Nach einem Umzug erneut erstell
 - Drag-Macro mit einstellbaren Edit- und Select-Tasten sowie Verzögerung
 - Uhr, Sitzungszeit und Auswahlzähler als Overlay
 - Custom Crosshair mit Live-Vorschau, Formen, Farbe, Kontur, Größe, Rotation und Position
+- Mit „Center crosshair“ die Crosshair-Offsets auf null zurücksetzen
 - Crosshair als JSON importieren und exportieren oder als PNG speichern
 - System-Tray und lokale Einstellungen
 
@@ -23,23 +26,21 @@ Das Drag-Macro reagiert auf die eingestellte Edit-Taste, wenn Fortnite im Vorder
 
 ## Leistung
 
-Die C#-Version verwendet Windows Forms und zeichnet das Crosshair bei Änderungen neu. In einem einzelnen lokalen Leerlaufvergleich der Einstellungsfenster wurden rund 14,8 MB privater Speicher für C# und 24,5 MB für Python gemessen. Die Worker und Overlays waren dabei deaktiviert. Ein FPS-Gewinn im Spiel wurde nicht gemessen und ist nicht garantiert.
+Die Python-Oberfläche zeichnet das Crosshair bei Änderungen neu. Ein FPS-Gewinn im Spiel ist nicht garantiert.
 
 ## Projektstruktur
 
-- `native/` enthält die aktuelle C#-App.
-- `app/` enthält die frühere Python/PyQt6-Version als Referenz.
+- `native/` enthält die frühere C#-Umsetzung als Referenz.
+- `app/` enthält die aktuelle Python/PyQt6-App.
 - `tests/` enthält die Tests der Python-Version.
-- `Start.ps1` baut und startet die C#-App.
+- `Start.ps1` startet die Python-App.
 - `BuildShortcut.bat` und `BuildShortcut.ps1` erstellen die Verknüpfung.
 
 Lokale Einstellungen, Logs, Build-Ausgaben und private Obsidian-Notizen sind über `.gitignore` ausgeschlossen.
 
-## C# bauen und testen
+## Python testen
 
 ```powershell
-dotnet build native/LeosMacros.csproj -c Release
-dotnet run --project native/LeosMacros.csproj -c Release -- --smoke-test
+$env:PYTHONPATH = (Resolve-Path app).Path
+.\.venv\Scripts\python.exe -m unittest discover -s tests
 ```
-
-Die Python-Tests können separat mit Python 3 und den Abhängigkeiten aus `app/requirements.txt` ausgeführt werden.

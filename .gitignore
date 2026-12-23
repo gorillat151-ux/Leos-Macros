@@ -7,3 +7,4 @@ Obsidian Memory/
 .dotnet/
 native/bin/
 native/obj/
+.launch/
