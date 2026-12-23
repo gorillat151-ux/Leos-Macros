@@ -312,6 +312,10 @@ class CrosshairDesigner(QWidget):
         ef.addRow("Offset Y", self.offset_y)
         left.addWidget(extra)
 
+        center_button = QPushButton("Center crosshair")
+        center_button.clicked.connect(self._center_on_screen)
+        left.addWidget(center_button)
+
         btn_row = QHBoxLayout()
         self.btn_export = QPushButton("Export JSON")
         self.btn_export.clicked.connect(self._export)
@@ -339,6 +343,17 @@ class CrosshairDesigner(QWidget):
         root.addLayout(right, stretch=2)
 
         self.opacity.valueChanged.connect(lambda v: self.opacity_lbl.setText(f"{v} %"))
+
+    def _center_on_screen(self):
+        self.offset_x.blockSignals(True)
+        self.offset_y.blockSignals(True)
+        try:
+            self.offset_x.setValue(0)
+            self.offset_y.setValue(0)
+        finally:
+            self.offset_x.blockSignals(False)
+            self.offset_y.blockSignals(False)
+        self._emit()
 
     def _spin(self, lo, hi, val) -> QSpinBox:
         s = QSpinBox()

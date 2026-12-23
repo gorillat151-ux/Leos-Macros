@@ -358,8 +358,10 @@ class SettingsWindow(QMainWindow):
         self.status.setText("Settings saved.")
 
     def closeEvent(self, event):
-        event.ignore()
-        self.hide()
+        event.accept()
+        app = QApplication.instance()
+        if app is not None:
+            QTimer.singleShot(0, app.quit)
 
     def show_settings(self):
         self.showNormal()
@@ -439,8 +441,6 @@ def main():
 
     if QSystemTrayIcon.isSystemTrayAvailable():
         tray.show()
-    else:
-        window.closeEvent = lambda event: (event.accept(), app.quit())
 
     def receive():
         connection = server.nextPendingConnection()
@@ -461,8 +461,17 @@ def main():
     server.newConnection.connect(receive)
 
     worker.start()
-    app.aboutToQuit.connect(worker.stop)
-    app.aboutToQuit.connect(server.close)
+    def shutdown():
+        crosshair_overlay.hide()
+        bar.timer.stop()
+        bar.hide()
+        tray.hide()
+        worker.stop()
+        server.close()
+        crosshair_overlay.close()
+        bar.close()
+
+    app.aboutToQuit.connect(shutdown)
 
     window.show_settings()
     return app.exec()
