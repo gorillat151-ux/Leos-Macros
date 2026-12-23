@@ -5,7 +5,7 @@ import tempfile
 from drag_worker import KEYS
 from crosshair import DEFAULT_CROSSHAIR
 
-PATH = Path(__file__).resolve().parent.parent / "settings.json"
+PATH = Path(__file__).resolve().parent.parent / "config" / "settings.json"
 
 DEFAULTS = dict(
     trigger="e",
@@ -102,6 +102,7 @@ def load():
 
 
 def save(settings):
+    PATH.parent.mkdir(parents=True, exist_ok=True)
     temp = None
     try:
         with tempfile.NamedTemporaryFile(

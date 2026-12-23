@@ -1,10 +1,11 @@
 import sys
 import time
 import subprocess
+import os
 from pathlib import Path
 from datetime import datetime
 
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import Qt, QTimer, QStandardPaths
 from PyQt6.QtGui import QAction, QColor, QFont, QIcon, QPainter, QPixmap
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtWidgets import (
@@ -277,9 +278,12 @@ class SettingsWindow(QMainWindow):
         header.addLayout(titles)
         header.addStretch()
 
-        build = QPushButton("Open shortcut build file")
-        build.clicked.connect(self.open_shortcut_build_file)
+        build = QPushButton("Build shortcut")
+        build.clicked.connect(self.build_shortcut)
         header.addWidget(build)
+        shortcut = QPushButton("Open shortcut")
+        shortcut.clicked.connect(self.open_shortcut)
+        header.addWidget(shortcut)
         layout.addLayout(header)
 
         self.tabs = QTabWidget()
@@ -315,12 +319,28 @@ class SettingsWindow(QMainWindow):
         self.timer.timeout.connect(self.drag_tab.update_status)
         self.drag_tab.update_status()
 
-    def open_shortcut_build_file(self):
-        script = Path(__file__).resolve().parent.parent / "BuildShortcut.bat"
+    def build_shortcut(self):
+        script = Path(__file__).resolve().parent.parent / "scripts" / "BuildShortcut.ps1"
         try:
-            subprocess.Popen(["notepad.exe", str(script)])
+            subprocess.run(
+                ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)],
+                capture_output=True, text=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                check=True,
+            )
+            self.status.setText("Desktop shortcut created.")
+        except (OSError, subprocess.CalledProcessError) as exc:
+            QMessageBox.warning(self, "Shortcut build failed", getattr(exc, "stderr", None) or str(exc))
+
+    def open_shortcut(self):
+        desktop = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DesktopLocation))
+        shortcut = desktop / "Start Leo's Macros.lnk"
+        if not shortcut.is_file():
+            QMessageBox.information(self, "Shortcut missing", "Build the desktop shortcut first.")
+            return
+        try:
+            os.startfile(shortcut)
         except OSError as exc:
-            QMessageBox.warning(self, "Could not open build file", str(exc))
+            QMessageBox.warning(self, "Could not open shortcut", str(exc))
 
     def showEvent(self, event):
         super().showEvent(event)

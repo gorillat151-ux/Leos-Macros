@@ -39,7 +39,7 @@ DEFAULT_CROSSHAIR = {
     "center_dot_size": 2,
     "rotation": 0,
     "offset_x": 0,
-    "offset_y": 0,
+    "offset_y": 14,
 }
 
 
@@ -308,7 +308,7 @@ class CrosshairDesigner(QWidget):
         ef.addRow("Dot Größe", self.center_dot_size)
         self.offset_x = self._spin(-100, 100, 0)
         ef.addRow("Offset X", self.offset_x)
-        self.offset_y = self._spin(-100, 100, 0)
+        self.offset_y = self._spin(-100, 100, DEFAULT_CROSSHAIR["offset_y"])
         ef.addRow("Offset Y", self.offset_y)
         left.addWidget(extra)
 
@@ -408,7 +408,7 @@ class CrosshairDesigner(QWidget):
         self.center_dot_size.setValue(cfg.get("center_dot_size", 2))
         self.rotation.setValue(cfg.get("rotation", 0))
         self.offset_x.setValue(cfg.get("offset_x", 0))
-        self.offset_y.setValue(cfg.get("offset_y", 0))
+        self.offset_y.setValue(cfg.get("offset_y", DEFAULT_CROSSHAIR["offset_y"]))
         self.preview.set_config(cfg)
 
     def set_config(self, cfg: dict):

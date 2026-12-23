@@ -4,7 +4,8 @@ from pathlib import Path
 import ctypes
 
 root = Path(__file__).resolve().parent.parent
-log = root / "startup.log"
+log = root / "logs" / "startup.log"
+log.parent.mkdir(parents=True, exist_ok=True)
 with log.open("a", encoding="utf-8", buffering=1) as stream:
     sys.stdout = stream
     sys.stderr = stream
