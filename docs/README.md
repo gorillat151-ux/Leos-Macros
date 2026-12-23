@@ -19,10 +19,11 @@ You can also run `scripts/Start.ps1` with PowerShell. The launcher installs miss
   each material number in order for wood, stone and metal. Press Esc to cancel.
   Return to settings and select **Save settings**. Recalibrate if the HUD moves.
   The screen is sampled every second. A displayed `Max` counts as 50 builds.
-  Brief OCR misses keep the most recent successfully read material value. The
-  overlay shows `Builds ?` until all three values have been read. The
-  Materials section displays recognition status. Screen images are processed
-  locally in memory. Material amounts are updated automatically.
+  The app reads Fortnite's game window directly. An OCR miss keeps the last
+  value for one check, then counts that material as zero after two consecutive
+  misses. The Materials section displays recognition status. Screen images are
+  processed locally in memory.
+  Material amounts are updated automatically.
 - **Build shortcut** creates the desktop shortcut. **Open shortcut** opens it.
 - Closing the settings window exits the app and closes its overlays.
 

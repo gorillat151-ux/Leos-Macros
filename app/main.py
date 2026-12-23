@@ -53,22 +53,54 @@ def make_icon():
     return QIcon(pix)
 
 
-def fortnite_foreground():
-    """True if the foreground window title contains 'fortnite'."""
+def fortnite_window():
+    """Return Fortnite's foreground window handle, or None."""
     try:
         import ctypes
         from ctypes import wintypes
         user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
         user32.GetForegroundWindow.restype = wintypes.HWND
-        user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+        user32.GetWindowThreadProcessId.argtypes = [
+            wintypes.HWND, ctypes.POINTER(wintypes.DWORD)
+        ]
+        user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.QueryFullProcessImageNameW.argtypes = [
+            wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
+            ctypes.POINTER(wintypes.DWORD),
+        ]
+        kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
         hwnd = user32.GetForegroundWindow()
         if not hwnd:
-            return False
-        buf = ctypes.create_unicode_buffer(512)
-        user32.GetWindowTextW(hwnd, buf, 512)
-        return "fortnite" in buf.value.lower()
+            return None
+        process_id = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(process_id))
+        process = kernel32.OpenProcess(0x1000, False, process_id.value)
+        if not process:
+            return None
+        try:
+            buffer = ctypes.create_unicode_buffer(1024)
+            length = wintypes.DWORD(len(buffer))
+            found = kernel32.QueryFullProcessImageNameW(
+                process, 0, buffer, ctypes.byref(length)
+            )
+            if not found:
+                return None
+            if Path(buffer.value).name.casefold() == "FortniteClient-Win64-Shipping.exe".casefold():
+                return int(hwnd)
+            return None
+        finally:
+            kernel32.CloseHandle(process)
     except Exception:
-        return False
+        return None
+
+
+def fortnite_foreground():
+    return fortnite_window() is not None
 
 
 class ClockBar(QLabel):
@@ -132,15 +164,17 @@ class ClockBar(QLabel):
                 if capture:
                     self.last_material_poll = now
                 try:
-                    self.material_reader.poll(QApplication.primaryScreen(), capture, fortnite_foreground())
+                    self.material_reader.poll(
+                        QApplication.primaryScreen(), capture, fortnite_window()
+                    )
                 except Exception as exc:
                     self.material_reader.error = str(exc)
-                    self.material_reader.values = None
+                    self.material_reader.values = (0, 0, 0)
                     self.material_reader.status = "Aufnahmefehler: " + str(exc)
                 values = self.material_reader.values
-                parts.append(f"Builds {build_count(values)}" if values else "Builds ?")
+                parts.append(f"Builds {build_count(values or (0, 0, 0))}")
             else:
-                parts.append("Builds ?")
+                parts.append("Builds 0")
         self.setText("   |   ".join(parts) or "Leos Macros")
         self.adjustSize()
         area = QApplication.primaryScreen().availableGeometry()

@@ -94,9 +94,9 @@ class MaterialReader:
         self.engine = None
         self.detector = None
         self.regions = []
-        self.values = None
-        self.previous = None
-        self.last_good = [None, None, None]
+        self.values = (0, 0, 0)
+        self.last_read = [0, 0, 0]
+        self.misses = [0, 0, 0]
         self.error = None
         self.status = "Set screen regions"
 
@@ -105,8 +105,9 @@ class MaterialReader:
             self.future.cancel()
             self.future = None
         self.regions = regions
-        self.values = self.previous = None
-        self.last_good = [None, None, None]
+        self.values = (0, 0, 0)
+        self.last_read = [0, 0, 0]
+        self.misses = [0, 0, 0]
         self.error = None
         self.status = "Waiting for screen capture"
 
@@ -151,43 +152,62 @@ class MaterialReader:
             values.append(value)
         return tuple(values)
 
-    def poll(self, screen, capture, game_active=True):
+    def poll(self, screen, capture, game_window=None):
         if self.future is not None and self.future.done():
             try:
                 values = self.future.result()
                 self.error = None
+                missing = []
                 for index, value in enumerate(values):
-                    if value is not None:
-                        self.last_good[index] = value
-                self.values = tuple(self.last_good) if None not in self.last_good else None
-                missing = [name for name, value in zip(("Holz", "Stein", "Metall"), values)
-                           if value is None]
+                    if value is None:
+                        self.misses[index] += 1
+                        missing.append(("Holz", "Stein", "Metall")[index])
+                        if self.misses[index] >= 2:
+                            self.last_read[index] = 0
+                    else:
+                        self.last_read[index] = value
+                        self.misses[index] = 0
+                self.values = tuple(self.last_read)
                 if missing:
-                    self.status = "Kurz nicht erkannt: " + ", ".join(missing)
-                    if None not in self.last_good:
-                        self.status += " · letzter Wert bleibt sichtbar"
+                    self.status = "OCR-Aussetzer: " + ", ".join(missing)
+                    if any(self.misses[index] == 1 for index, value in enumerate(values)
+                           if value is None):
+                        self.status += " · letzter Wert bleibt kurz sichtbar"
+                    if all(self.misses[index] >= 2 for index, value in enumerate(values)
+                           if value is None):
+                        self.status += " · nicht erkannte Werte sind 0"
                 else:
                     self.status = "Erkennung aktiv"
             except Exception as exc:
                 self.error = str(exc)
-                self.values = tuple(self.last_good) if None not in self.last_good else None
-                self.status = "OCR-Aussetzer · letzter Wert bleibt sichtbar" if self.values else "OCR-Fehler: " + str(exc)
+                self.misses = [0, 0, 0]
+                self.last_read = [0, 0, 0]
+                self.values = (0, 0, 0)
+                self.status = "OCR-Fehler, Builds auf 0 gesetzt: " + str(exc)
             self.future = None
-        if not capture or not self.regions:
+        if not self.regions:
+            self.values = (0, 0, 0)
+            self.status = "Keine Bildschirmbereiche festgelegt"
             return
-        if not game_active:
+        if not game_window:
             if self.future is not None:
                 self.future.cancel()
                 self.future = None
-            self.values = None
+            self.last_read = [0, 0, 0]
+            self.misses = [0, 0, 0]
+            self.values = (0, 0, 0)
             self.status = "Fortnite ist nicht im Vordergrund"
+            return
+        if not capture:
             return
         if self.future is not None:
             return
         import numpy as np
-        pix = screen.grabWindow(0)
+        pix = screen.grabWindow(game_window)
         if pix.isNull():
-            self.values = None
+            self.last_read = [0, 0, 0]
+            self.misses = [0, 0, 0]
+            self.values = (0, 0, 0)
             self.status = "Bildschirmaufnahme fehlgeschlagen"
             return
         image = pix.toImage().convertToFormat(QImage.Format.Format_RGB888)
@@ -201,7 +221,10 @@ class MaterialReader:
             right, bottom = int((x+w)*image.width()), int((y+h)*image.height())
             crop = rgb[top:bottom, left:right]
             if not crop.size:
-                self.values = None
+                self.last_read = [0, 0, 0]
+                self.misses = [0, 0, 0]
+                self.values = (0, 0, 0)
+                self.status = "Materialbereich nicht im Bild, Builds auf 0 gesetzt"
                 return
             crops.append(crop[:, :, ::-1].copy())
         self.future = self.pool.submit(self.recognize, crops)
