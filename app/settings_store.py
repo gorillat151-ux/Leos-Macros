@@ -15,9 +15,34 @@ DEFAULTS = dict(
     clock=True,
     elapsed=True,
     counter=False,
+    builds=True,
+    wood=0,
+    stone=0,
+    metal=0,
+    material_regions=[
+        [0.8911458333333333, 0.6472222222222223, 0.0375, 0.08981481481481482],
+        [0.928125, 0.6620370370370371, 0.0234375, 0.07314814814814814],
+        [0.953125, 0.6648148148148149, 0.0328125, 0.06666666666666667],
+    ],
     position="Top left",
     delay_ms=16,
-    crosshair=DEFAULT_CROSSHAIR.copy(),
+    crosshair={
+        "enabled": True,
+        "shape": "Cross",
+        "size": 4,
+        "thickness": 2,
+        "gap": 3,
+        "outline": True,
+        "outline_thickness": 1,
+        "outline_color": "#aa0003",
+        "color": "#ffffff",
+        "opacity": 1.0,
+        "center_dot": False,
+        "center_dot_size": 2,
+        "rotation": 0,
+        "offset_x": 0,
+        "offset_y": 0,
+    },
 )
 
 POSITIONS = ("Top left", "Top right", "Bottom left", "Bottom right")
@@ -69,9 +94,14 @@ def validate(data):
         "clock": DEFAULTS["clock"],
         "elapsed": DEFAULTS["elapsed"],
         "counter": DEFAULTS["counter"],
+        "builds": DEFAULTS["builds"],
+        "wood": DEFAULTS["wood"],
+        "stone": DEFAULTS["stone"],
+        "metal": DEFAULTS["metal"],
+        "material_regions": [region.copy() for region in DEFAULTS["material_regions"]],
         "position": DEFAULTS["position"],
         "delay_ms": DEFAULTS["delay_ms"],
-        "crosshair": DEFAULT_CROSSHAIR.copy(),
+        "crosshair": DEFAULTS["crosshair"].copy(),
     }
     if not isinstance(data, dict):
         return result
@@ -79,9 +109,20 @@ def validate(data):
     for key in ("trigger", "select"):
         if data.get(key) in KEYS:
             result[key] = data[key]
-    for key in ("enabled", "overlay", "clock", "elapsed", "counter"):
+    for key in ("enabled", "overlay", "clock", "elapsed", "counter", "builds"):
         if isinstance(data.get(key), bool):
             result[key] = data[key]
+    for key in ("wood", "stone", "metal"):
+        value = data.get(key)
+        if type(value) is int and 0 <= value <= 9999:
+            result[key] = value
+    regions = data.get("material_regions")
+    if isinstance(regions, list) and len(regions) == 3:
+        if all(isinstance(r, list) and len(r) == 4
+               and all(type(v) in (float, int) and 0 <= v <= 1 for v in r)
+               and r[2] > 0 and r[3] > 0 and r[0] + r[2] <= 1.00001
+               and r[1] + r[3] <= 1.00001 for r in regions):
+            result["material_regions"] = regions
     delay = data.get("delay_ms")
     if type(delay) is int and 0 <= delay <= 80:
         result["delay_ms"] = delay
@@ -90,7 +131,7 @@ def validate(data):
     if result["trigger"] == result["select"]:
         result["trigger"], result["select"] = "e", "ä"
 
-    result["crosshair"] = _validate_crosshair(data.get("crosshair"))
+    result["crosshair"] = _validate_crosshair(data.get("crosshair", DEFAULTS["crosshair"]))
     return result
 
 

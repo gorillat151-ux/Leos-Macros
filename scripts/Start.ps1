@@ -15,7 +15,7 @@ try {
         }
         if ($LASTEXITCODE -ne 0) { throw 'Could not create the Python environment.' }
     }
-    & $python -c 'import PyQt6'
+    & $python -c "import importlib.util,sys; sys.exit(0 if all(importlib.util.find_spec(m) for m in ('PyQt6','rapidocr_onnxruntime')) else 1)"
     if ($LASTEXITCODE -ne 0) {
         & $python -m pip install -r (Join-Path $projectRoot 'app\requirements.txt')
         if ($LASTEXITCODE -ne 0) { throw 'Could not install Python dependencies.' }

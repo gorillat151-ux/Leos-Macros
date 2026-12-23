@@ -14,6 +14,15 @@ You can also run `scripts/Start.ps1` with PowerShell. The launcher installs miss
 
 - Change settings in the Drag and Crosshair tabs, then select **Save settings**.
 - **Center crosshair** resets both offsets to zero.
+- For live builds, open **Drag → Materials → Set screen regions**. Switch to
+  Fortnite within four seconds. In borderless windowed mode, drag a box around
+  each material number in order for wood, stone and metal. Press Esc to cancel.
+  Return to settings and select **Save settings**. Recalibrate if the HUD moves.
+  The screen is sampled every second. A displayed `Max` counts as 50 builds.
+  Brief OCR misses keep the most recent successfully read material value. The
+  overlay shows `Builds ?` until all three values have been read. The
+  Materials section displays recognition status. Screen images are processed
+  locally in memory. Material amounts are updated automatically.
 - **Build shortcut** creates the desktop shortcut. **Open shortcut** opens it.
 - Closing the settings window exits the app and closes its overlays.
 

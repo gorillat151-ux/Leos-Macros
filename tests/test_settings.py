@@ -33,5 +33,12 @@ class SettingsTests(unittest.TestCase):
         self.assertIn("shape", data["crosshair"])
         self.assertEqual(data["crosshair"]["shape"], "Cross")
 
+    def test_build_materials(self):
+        from main import build_count
+        data = store.validate({"wood": 29, "stone": 19, "metal": 9, "builds": True})
+        self.assertEqual(build_count((29, 19, 9)), 3)
+        self.assertEqual(store.validate({"wood": -1, "metal": True})["wood"], 0)
+        self.assertEqual(store.validate({"metal": True})["metal"], 0)
+
 if __name__ == "__main__":
     unittest.main()

@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import (
 
 from drag_worker import DragWorker, KEYS
 from crosshair import CrosshairOverlay, CrosshairDesigner, DEFAULT_CROSSHAIR
+from material_reader import MaterialReader, RegionPicker
 import settings_store as store
 
 SERVER = "FortniteDragSettingsLeona"
@@ -24,6 +25,17 @@ SERVER = "FortniteDragSettingsLeona"
 def duration(seconds):
     seconds = max(0, int(seconds))
     return f"{seconds // 3600:02}:{seconds // 60 % 60:02}:{seconds % 60:02}"
+
+
+def material_builds(materials):
+    return tuple(amount // 10 if type(amount) is int and amount >= 0 else 0
+                 for amount in materials)
+
+
+def build_count(materials):
+    # Each material has its own 10-unit threshold. Keep remainders separate,
+    # so 7 wood and 3 metal contribute zero builds rather than one.
+    return sum(material_builds(materials))
 
 
 def make_icon():
@@ -47,6 +59,8 @@ def fortnite_foreground():
         import ctypes
         from ctypes import wintypes
         user32 = ctypes.windll.user32
+        user32.GetForegroundWindow.restype = wintypes.HWND
+        user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
         hwnd = user32.GetForegroundWindow()
         if not hwnd:
             return False
@@ -61,6 +75,8 @@ class ClockBar(QLabel):
     def __init__(self, worker):
         super().__init__()
         self.worker = worker
+        self.material_reader = MaterialReader()
+        self.last_material_poll = 0
         self.settings = worker.settings
         # Session time only counts while Fortnite is foreground
         self.accumulated = 0.0          # seconds already counted
@@ -83,6 +99,7 @@ class ClockBar(QLabel):
 
     def apply(self, settings):
         self.settings = settings.copy()
+        self.material_reader.configure(settings.get("material_regions", []))
         self.tick()
         self.setVisible(settings["overlay"])
 
@@ -107,6 +124,23 @@ class ClockBar(QLabel):
             parts.append("Time " + duration(self._session_seconds()))
         if self.settings["counter"]:
             parts.append(f"Select {self.worker.sent_count}")
+        if self.settings["builds"]:
+            regions = self.settings.get("material_regions", [])
+            if regions and self.settings["overlay"]:
+                now = time.monotonic()
+                capture = now - self.last_material_poll >= 1
+                if capture:
+                    self.last_material_poll = now
+                try:
+                    self.material_reader.poll(QApplication.primaryScreen(), capture, fortnite_foreground())
+                except Exception as exc:
+                    self.material_reader.error = str(exc)
+                    self.material_reader.values = None
+                    self.material_reader.status = "Aufnahmefehler: " + str(exc)
+                values = self.material_reader.values
+                parts.append(f"Builds {build_count(values)}" if values else "Builds ?")
+            else:
+                parts.append("Builds ?")
         self.setText("   |   ".join(parts) or "Leos Macros")
         self.adjustSize()
         area = QApplication.primaryScreen().availableGeometry()
@@ -198,19 +232,50 @@ class DragTab(QWidget):
         self.clock = QCheckBox("Show current time")
         self.elapsed = QCheckBox("Show session time")
         self.counter = QCheckBox("Show selection count")
+        self.builds = QCheckBox("Show build count")
         display = QGroupBox("Display")
         display_layout = QVBoxLayout(display)
-        for box in (self.overlay, self.clock, self.elapsed, self.counter):
+        for box in (self.overlay, self.clock, self.elapsed, self.counter, self.builds):
             display_layout.addWidget(box)
         layout.addWidget(display)
+
+        materials = QGroupBox("Materials · 10 per build")
+        material_form = QFormLayout(materials)
+        material_form.addRow(QLabel("Materials are read automatically from the screen."))
+        self.regions = []
+        self.calibrate = QPushButton("Set screen regions")
+        self.calibrate.clicked.connect(self.start_calibration)
+        material_form.addRow(self.calibrate)
+        self.material_status = QLabel("Warte auf Erkennung")
+        self.material_status.setWordWrap(True)
+        material_form.addRow(self.material_status)
+        layout.addWidget(materials)
 
         self.status = QLabel("")
         self.status.setObjectName("sub")
         layout.addWidget(self.status)
         layout.addStretch()
 
+    def start_calibration(self):
+        self.calibrate.setEnabled(False)
+        self.calibrate.setText("Switch to Fortnite · 4 seconds")
+        window = self.window()
+        window.showMinimized()
+        def finish(regions):
+            if regions is not None:
+                self.regions = regions
+            self.calibrate.setEnabled(True)
+            self.calibrate.setText("Regions set · save settings" if regions else "Set screen regions")
+            window.showNormal()
+            window.raise_()
+        def pick():
+            self.picker = RegionPicker(QApplication.primaryScreen(), finish)
+        QTimer.singleShot(4000, pick)
+
     def fill(self, settings: dict):
-        for key in ("enabled", "overlay", "clock", "elapsed", "counter"):
+        self.regions = settings.get("material_regions", [])
+        self.calibrate.setText("Regions set" if self.regions else "Set screen regions")
+        for key in ("enabled", "overlay", "clock", "elapsed", "counter", "builds"):
             getattr(self, key).setChecked(settings[key])
         for key in ("trigger", "select"):
             box = getattr(self, key)
@@ -221,7 +286,7 @@ class DragTab(QWidget):
     def collect(self) -> dict:
         data = {
             key: getattr(self, key).isChecked()
-            for key in ("enabled", "overlay", "clock", "elapsed", "counter")
+            for key in ("enabled", "overlay", "clock", "elapsed", "counter", "builds")
         }
         data.update(
             trigger=self.trigger.currentData(),
@@ -229,6 +294,7 @@ class DragTab(QWidget):
             position=self.position.currentText(),
             delay_ms=self.delay.value(),
         )
+        data["material_regions"] = self.regions
         return data
 
     def update_status(self):
@@ -290,7 +356,10 @@ class SettingsWindow(QMainWindow):
         layout.addWidget(self.tabs)
 
         self.drag_tab = DragTab(worker)
-        self.tabs.addTab(self.drag_tab, "Drag")
+        drag_scroll = QScrollArea()
+        drag_scroll.setWidgetResizable(True)
+        drag_scroll.setWidget(self.drag_tab)
+        self.tabs.addTab(drag_scroll, "Drag")
 
         self.crosshair_designer = CrosshairDesigner()
         self.crosshair_designer.configChanged.connect(self._live_crosshair)
@@ -317,7 +386,19 @@ class SettingsWindow(QMainWindow):
         self.fill(worker.settings)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.drag_tab.update_status)
+        self.timer.timeout.connect(self.update_material_status)
         self.drag_tab.update_status()
+
+    def update_material_status(self):
+        reader = self.bar.material_reader
+        detail = reader.status
+        if reader.values is not None:
+            names = ("Holz", "Stein", "Metall")
+            detail += " · " + " | ".join(
+                f"{name} {amount} = {builds} Builds"
+                for name, amount, builds in zip(names, reader.values, material_builds(reader.values))
+            )
+        self.drag_tab.material_status.setText(detail)
 
     def build_shortcut(self):
         script = Path(__file__).resolve().parent.parent / "scripts" / "BuildShortcut.ps1"
@@ -484,6 +565,7 @@ def main():
     def shutdown():
         crosshair_overlay.hide()
         bar.timer.stop()
+        bar.material_reader.close()
         bar.hide()
         tray.hide()
         worker.stop()
