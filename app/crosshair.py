@@ -185,8 +185,8 @@ class CrosshairPreview(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.cfg = DEFAULT_CROSSHAIR.copy()
-        self.setFixedSize(180, 180)
-        self.setStyleSheet("background: #0d1117; border: 1px solid #30363d; border-radius: 8px;")
+        self.setFixedSize(220, 220)
+        self.setStyleSheet("background: #101b24; border: 1px solid #354b59; border-radius: 8px;")
 
     def set_config(self, cfg: dict):
         self.cfg = {**DEFAULT_CROSSHAIR, **cfg}
@@ -194,8 +194,8 @@ class CrosshairPreview(QWidget):
 
     def paintEvent(self, _event):
         p = QPainter(self)
-        p.fillRect(self.rect(), QColor("#0d1117"))
-        pen = QPen(QColor(40, 48, 60))
+        p.fillRect(self.rect(), QColor("#101b24"))
+        pen = QPen(QColor("#263b48"))
         pen.setWidth(1)
         p.setPen(pen)
         for x in range(0, self.width(), 20):
@@ -247,8 +247,8 @@ class CrosshairDesigner(QWidget):
 
     def _build_ui(self):
         root = QHBoxLayout(self)
-        root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(14)
+        root.setContentsMargins(16, 16, 16, 16)
+        root.setSpacing(18)
 
         left = QVBoxLayout()
         left.setSpacing(8)
@@ -327,9 +327,14 @@ class CrosshairDesigner(QWidget):
         root.addLayout(left, stretch=3)
 
         right = QVBoxLayout()
-        right.addWidget(QLabel("Live Preview"))
+        preview_title = QLabel("Live preview")
+        preview_title.setObjectName("section")
+        right.addWidget(preview_title, alignment=Qt.AlignmentFlag.AlignCenter)
         self.preview = CrosshairPreview()
         right.addWidget(self.preview, alignment=Qt.AlignmentFlag.AlignCenter)
+        hint = QLabel("Updates as you edit")
+        hint.setObjectName("sub")
+        right.addWidget(hint, alignment=Qt.AlignmentFlag.AlignCenter)
         right.addStretch()
         root.addLayout(right, stretch=2)
 

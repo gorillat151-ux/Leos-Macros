@@ -5,11 +5,11 @@ from pathlib import Path
 from datetime import datetime
 
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
+from PyQt6.QtGui import QAction, QColor, QFont, QIcon, QPainter, QPixmap
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLabel,
-    QMainWindow, QMenu, QMessageBox, QPushButton, QSystemTrayIcon, QVBoxLayout,
+    QGroupBox, QMainWindow, QMenu, QMessageBox, QPushButton, QScrollArea, QSystemTrayIcon, QVBoxLayout,
     QWidget, QSpinBox, QTabWidget,
 )
 
@@ -30,9 +30,12 @@ def make_icon():
     pix.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pix)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.setBrush(QColor("#42b8e8"))
+    painter.setBrush(QColor("#52dbc2"))
     painter.setPen(Qt.PenStyle.NoPen)
-    painter.drawEllipse(3, 3, 26, 26)
+    painter.drawRoundedRect(2, 2, 28, 28, 8, 8)
+    painter.setPen(QColor("#10232b"))
+    painter.setFont(QFont("Segoe UI", 13, 700))
+    painter.drawText(pix.rect(), Qt.AlignmentFlag.AlignCenter, "L")
     painter.end()
     return QIcon(pix)
 
@@ -113,29 +116,47 @@ class ClockBar(QLabel):
 
 
 STYLE = """
-QMainWindow, QWidget#root { background: #151c27; color: #e5edf7; }
-QLabel, QCheckBox { color: #e5edf7; font: 13px 'Segoe UI'; }
-QLabel#heading { font: 600 22px 'Segoe UI'; color: #f2f7ff; }
-QLabel#sub { color: #a4b4c8; }
-QComboBox, QPushButton, QSpinBox {
-    background: #243244; color: #e5edf7; border: 1px solid #42546b;
-    border-radius: 6px; padding: 7px 12px;
+QMainWindow, QWidget#root { background: #101b24; color: #e5f1f3; }
+QLabel, QCheckBox { color: #e5f1f3; font: 13px 'Segoe UI'; }
+QLabel#heading { font: 700 25px 'Segoe UI'; color: #f2fafb; }
+QLabel#sub { color: #9ab0bb; font: 13px 'Segoe UI'; }
+QLabel#section { color: #52dbc2; font: 600 14px 'Segoe UI'; }
+QComboBox, QSpinBox, QPushButton {
+    background: #20313d; color: #e5f1f3; border: 1px solid #354b59;
+    border-radius: 7px; padding: 7px 11px; font: 13px 'Segoe UI';
+    selection-background-color: #287c70;
 }
-QComboBox QAbstractItemView { background: #243244; color: #e5edf7; selection-background-color: #37648b; }
-QPushButton#save { background: #237ca6; border-color: #389bc9; font-weight: 600; }
-QPushButton:hover { border-color: #63c4f0; }
-QTabWidget::pane { border: 1px solid #2a3544; border-radius: 6px; top: -1px; }
+QComboBox, QSpinBox { min-height: 20px; }
+QComboBox::drop-down { border: none; width: 23px; }
+QComboBox QAbstractItemView { background: #20313d; color: #e5f1f3; selection-background-color: #287c70; }
+QPushButton:hover, QComboBox:hover, QSpinBox:hover { border-color: #52dbc2; }
+QPushButton:pressed { background: #294752; }
+QPushButton:focus, QComboBox:focus, QSpinBox:focus { border-color: #52dbc2; }
+QPushButton#save { background: #52dbc2; color: #10232b; border-color: #52dbc2; font-weight: 700; padding: 9px 20px; }
+QPushButton#save:hover { background: #80e9d6; }
+QTabWidget::pane { background: #172630; border: 1px solid #354b59; border-radius: 10px; top: -1px; }
 QTabBar::tab {
-    background: #1c2634; color: #a4b4c8; padding: 8px 18px;
-    border: 1px solid #2a3544; border-bottom: none; border-top-left-radius: 6px;
-    border-top-right-radius: 6px; margin-right: 2px;
+    background: #192832; color: #9ab0bb; padding: 10px 24px;
+    border: 1px solid #354b59; border-bottom: none;
+    border-top-left-radius: 8px; border-top-right-radius: 8px; margin-right: 4px;
+    font: 600 13px 'Segoe UI';
 }
-QTabBar::tab:selected { background: #243244; color: #e5edf7; }
+QTabBar::tab:selected { background: #172630; color: #52dbc2; }
+QTabBar::tab:hover { color: #e5f1f3; }
 QGroupBox {
-    color: #e5edf7; font: 600 13px 'Segoe UI';
-    border: 1px solid #2a3544; border-radius: 6px; margin-top: 10px; padding-top: 12px;
+    background: #1a2a35; color: #e5f1f3; font: 600 13px 'Segoe UI';
+    border: 1px solid #354b59; border-radius: 8px; margin-top: 13px; padding: 14px 10px 8px;
 }
-QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; }
+QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 5px; }
+QCheckBox { spacing: 9px; }
+QCheckBox::indicator { width: 16px; height: 16px; border: 1px solid #527080; border-radius: 4px; background: #20313d; }
+QCheckBox::indicator:checked { background: #52dbc2; border-color: #52dbc2; }
+QSlider::groove:horizontal { height: 5px; background: #354b59; border-radius: 2px; }
+QSlider::handle:horizontal { width: 13px; margin: -5px 0; background: #52dbc2; border-radius: 6px; }
+QScrollArea { border: none; background: #172630; }
+QScrollBar:vertical { background: #172630; width: 10px; margin: 0; }
+QScrollBar::handle:vertical { background: #45606e; min-height: 28px; border-radius: 4px; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 """
 
 
@@ -167,14 +188,20 @@ class DragTab(QWidget):
         self.position = QComboBox()
         self.position.addItems(store.POSITIONS)
         form.addRow("Overlay position", self.position)
-        layout.addLayout(form)
+        controls = QGroupBox("Key settings")
+        controls_layout = QVBoxLayout(controls)
+        controls_layout.addLayout(form)
+        layout.addWidget(controls)
 
         self.overlay = QCheckBox("Show overlay")
         self.clock = QCheckBox("Show current time")
         self.elapsed = QCheckBox("Show session time")
         self.counter = QCheckBox("Show selection count")
+        display = QGroupBox("Display")
+        display_layout = QVBoxLayout(display)
         for box in (self.overlay, self.clock, self.elapsed, self.counter):
-            layout.addWidget(box)
+            display_layout.addWidget(box)
+        layout.addWidget(display)
 
         self.status = QLabel("")
         self.status.setObjectName("sub")
@@ -221,26 +248,39 @@ class SettingsWindow(QMainWindow):
 
         self.setWindowTitle("Leos Macros")
         self.setWindowIcon(make_icon())
-        self.setMinimumSize(520, 560)
+        self.setMinimumSize(680, 660)
+        self.resize(820, 760)
         self.setStyleSheet(STYLE)
 
         root = QWidget()
         root.setObjectName("root")
         self.setCentralWidget(root)
         layout = QVBoxLayout(root)
-        layout.setContentsMargins(20, 16, 20, 16)
-        layout.setSpacing(10)
+        layout.setContentsMargins(24, 20, 24, 20)
+        layout.setSpacing(14)
 
+        header = QHBoxLayout()
+        header.setSpacing(12)
+        mark = QLabel()
+        mark.setPixmap(make_icon().pixmap(40, 40))
+        mark.setFixedSize(44, 44)
+        mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        header.addWidget(mark)
+        titles = QVBoxLayout()
+        titles.setSpacing(1)
         heading = QLabel("Leos Macros")
         heading.setObjectName("heading")
-        layout.addWidget(heading)
-        subtitle = QLabel("Drag · Custom Crosshair")
+        titles.addWidget(heading)
+        subtitle = QLabel("Windows desktop tools")
         subtitle.setObjectName("sub")
-        layout.addWidget(subtitle)
+        titles.addWidget(subtitle)
+        header.addLayout(titles)
+        header.addStretch()
 
         build = QPushButton("Open shortcut build file")
         build.clicked.connect(self.open_shortcut_build_file)
-        layout.addWidget(build)
+        header.addWidget(build)
+        layout.addLayout(header)
 
         self.tabs = QTabWidget()
         layout.addWidget(self.tabs)
@@ -250,7 +290,10 @@ class SettingsWindow(QMainWindow):
 
         self.crosshair_designer = CrosshairDesigner()
         self.crosshair_designer.configChanged.connect(self._live_crosshair)
-        self.tabs.addTab(self.crosshair_designer, "Crosshair")
+        crosshair_scroll = QScrollArea()
+        crosshair_scroll.setWidgetResizable(True)
+        crosshair_scroll.setWidget(self.crosshair_designer)
+        self.tabs.addTab(crosshair_scroll, "Crosshair")
 
         self.status = QLabel("")
         self.status.setObjectName("sub")
