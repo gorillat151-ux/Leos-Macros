@@ -6,15 +6,19 @@ from PyQt6.QtCore import Qt, QRect, QPoint
 from PyQt6.QtGui import QImage, QPainter, QColor, QPen
 from PyQt6.QtWidgets import QWidget
 
+MAX_MATERIALS = 500
+
 
 def parse_result(result):
     candidates = []
     for _, text, score in result or []:
         text = str(text).strip()
         if text.casefold() in {"max", "maximum"} and float(score) >= 0.45:
-            candidates.append((float(score), 500))
+            candidates.append((float(score), MAX_MATERIALS))
         if re.fullmatch(r"[0-9]{1,4}", text) and float(score) >= 0.65:
-            candidates.append((float(score), int(text)))
+            # Fortnite's material cap is 500. OCR sometimes reads HUD digits
+            # as values such as 9053 or 9999, which otherwise inflate builds.
+            candidates.append((float(score), min(int(text), MAX_MATERIALS)))
     return max(candidates)[1] if candidates else None
 
 
