@@ -23,6 +23,10 @@ internal static class Program
             test.Shown += (_,_) => test.BeginInvoke(() => {
                 try {
                     if (args.Length > 1) {
+                        if (args.Length > 2 && args[2] == "crosshair") {
+                            test.Controls.Find("CrosshairNavigation",true).OfType<Button>().First().PerformClick();
+                            Application.DoEvents();
+                        }
                         using var bitmap = new Bitmap(test.Width,test.Height);
                         test.DrawToBitmap(bitmap,new Rectangle(Point.Empty,bitmap.Size));
                         bitmap.Save(args[1],System.Drawing.Imaging.ImageFormat.Png);

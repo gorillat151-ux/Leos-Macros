@@ -43,35 +43,42 @@ internal sealed class MainForm : Form
         root.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         Controls.Add(root);
-        var header = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Padding = new Padding(0,0,0,14) };
-        header.Controls.Add(new Label { Text = "L", Font = new Font("Segoe UI",18,FontStyle.Bold), ForeColor = Theme.Base,
-            BackColor = Theme.Accent, TextAlign = ContentAlignment.MiddleCenter, Size = new Size(42,42) });
+        var header = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3, Padding = new Padding(0,0,0,16) };
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        header.Controls.Add(new BrandMark { Anchor = AnchorStyles.Left, Margin = new Padding(0,5,12,5) },0,0);
         var titles = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
         titles.Controls.Add(new Label { Text = "Leos Macros", Font = new Font("Segoe UI",19,FontStyle.Bold), AutoSize = true });
-        titles.Controls.Add(new Label { Text = "Windows desktop tools", ForeColor = Theme.Muted, AutoSize = true });
-        header.Controls.Add(titles);
+        titles.Controls.Add(new Label { Text = "Windows desktop workspace", ForeColor = Theme.Muted, AutoSize = true });
+        header.Controls.Add(titles,1,0);
         var build = Button("Open shortcut build file");
         build.Click += (_,_) => {
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("notepad.exe") {
                 ArgumentList = { Path.Combine(Path.GetDirectoryName(Settings.FilePath)!, "BuildShortcut.bat") }
             }); } catch (Exception e) { MessageBox.Show(this,e.Message,"Open build file"); }
         };
-        header.Controls.Add(build); root.Controls.Add(header,0,0);
-        var navigation = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
+        header.Controls.Add(build,2,0); root.Controls.Add(header,0,0);
+        var navigation = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Padding = new Padding(0,0,0,8) };
         var dragNav = Button("Drag",true); var crossNav = Button("Crosshair");
+        crossNav.Name="CrosshairNavigation";
         navigation.Controls.AddRange([dragNav,crossNav]); root.Controls.Add(navigation,0,1);
-        var content = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Surface };
+        var content = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Base };
         root.Controls.Add(content,0,2);
         var dragPage = Page("Drag");
+        dragPage.AutoScroll = true;
         var drag = FormTable();
         Row(drag,"Edit key",trigger); Row(drag,"Select key",select); Row(drag,"Selection delay (ms)",delay); Row(drag,"Overlay position",position);
-        drag.Controls.Add(enabled); drag.Controls.Add(overlay); drag.Controls.Add(clock); drag.Controls.Add(elapsed); drag.Controls.Add(counter);
-        dragPage.Controls.Add(drag);
+        var display = FormTable();
+        display.Controls.Add(enabled); display.Controls.Add(overlay); display.Controls.Add(clock); display.Controls.Add(elapsed); display.Controls.Add(counter);
+        var dragLayout = Columns(57,43);
+        dragLayout.Controls.Add(Card("Key settings","Configure the input timing.",drag),0,0);
+        dragLayout.Controls.Add(Card("Display & status","Choose what appears on screen.",display),1,0);
+        var dragStack = StackPage("Drag controls","Configure input and on-screen indicators.",dragLayout);
+        dragPage.Controls.Add(dragStack);
         var crossPage = Page("Crosshair");
         var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(14) };
-        var crossLayout = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
-        crossLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,62));
-        crossLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,38));
+        var crossLayout = Columns(59,41);
         var fields = FormTable();
         fields.Controls.Add(crossEnabled);
         Row(fields,"Shape",shape); Row(fields,"Size",size); Row(fields,"Thickness",thickness); Row(fields,"Gap",gap);
@@ -83,11 +90,12 @@ internal sealed class MainForm : Form
         var import = Button("Import JSON"); var export = Button("Export JSON"); var png = Button("Export PNG");
         import.Click += (_,_) => Import(); export.Click += (_,_) => Export(false); png.Click += (_,_) => Export(true);
         actions.Controls.AddRange([import,export,png]); fields.Controls.Add(actions);
-        var right = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Padding = new Padding(8) };
-        right.Controls.Add(new Label { Text = "Live preview", ForeColor = Theme.Accent, AutoSize = true });
+        var right = FormTable();
         right.Controls.Add(preview);
-        crossLayout.Controls.Add(fields,0,0); crossLayout.Controls.Add(right,1,0);
-        scroll.Controls.Add(crossLayout); crossPage.Controls.Add(scroll);
+        right.Controls.Add(new Label { Text = "Updates as you edit", ForeColor = Theme.Muted, AutoSize = true });
+        crossLayout.Controls.Add(Card("Appearance","Adjust the overlay design.",fields),0,0);
+        crossLayout.Controls.Add(Card("Live preview","Changes appear instantly.",right),1,0);
+        scroll.Controls.Add(StackPage("Crosshair designer","Customize the preview and overlay.",crossLayout)); crossPage.Controls.Add(scroll);
         dragPage.Dock = DockStyle.Fill; crossPage.Dock = DockStyle.Fill;
         content.Controls.Add(dragPage); content.Controls.Add(crossPage);
         void SelectPage(bool cross) {
@@ -99,7 +107,7 @@ internal sealed class MainForm : Form
         }
         dragNav.Click += (_,_) => SelectPage(false); crossNav.Click += (_,_) => SelectPage(true);
         SelectPage(false);
-        var footer = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Padding = new Padding(0,12,0,0) };
+        var footer = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Padding = new Padding(0,14,0,0) };
         var defaults = Button("Defaults"); var save = Button("Save settings",true);
         defaults.Click += (_,_) => LoadFields(new Settings());
         save.Click += (_,_) => SaveFields();
@@ -112,17 +120,37 @@ internal sealed class MainForm : Form
         shape.SelectedIndexChanged += (_,_) => Live();
         LoadFields(saved);
     }
-    private static CheckBox Check(string text) => new() { Text = text, AutoSize = true, ForeColor = Theme.Text, Margin = new Padding(6) };
+    private static CheckBox Check(string text) => new StudioCheck { Text = text, AutoSize = true, ForeColor = Theme.Text, Margin = new Padding(6) };
     private static ComboBox Combo(string[] items) {
-        var b = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Theme.Surface, ForeColor = Theme.Text, FlatStyle = FlatStyle.Flat, Width = 155 };
+        var b = new StudioCombo();
         b.Items.AddRange(items); if (items.Length > 0) b.SelectedIndex = 0; return b;
     }
     private static NumericUpDown Number(int min,int max) => new() { Minimum = min, Maximum = max, Width = 90, BackColor = Theme.Surface, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle };
-    private static Button Button(string text,bool primary=false) => new() {
+    private static Button Button(string text,bool primary=false) => new StudioButton {
         Text = text, AutoSize = true, FlatStyle = FlatStyle.Flat, BackColor = primary ? Theme.Accent : Theme.Surface,
         ForeColor = primary ? Theme.Base : Theme.Text, Padding = new Padding(10,5,10,5), Margin = new Padding(5)
     };
-    private static Panel Page(string title) => new() { BackColor = Theme.Surface, ForeColor = Theme.Text, Padding = new Padding(14) };
+    private static Panel Page(string title) => new() { BackColor = Theme.Base, ForeColor = Theme.Text, Padding = new Padding(8) };
+    private static TableLayoutPanel Columns(int left,int right) {
+        var table = new TableLayoutPanel { Dock=DockStyle.Top, AutoSize=true, AutoSizeMode=AutoSizeMode.GrowAndShrink, ColumnCount=2 };
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,left));
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,right));
+        return table;
+    }
+    private static StudioCard Card(string title,string description,Control body) {
+        var card = new StudioCard { Dock=DockStyle.Fill, AutoSize=true, AutoSizeMode=AutoSizeMode.GrowAndShrink };
+        var stack = new TableLayoutPanel { Dock=DockStyle.Top, AutoSize=true, ColumnCount=1, RowCount=3 };
+        stack.Controls.Add(new Label { Text=title, Font=new Font("Segoe UI",14,FontStyle.Bold), ForeColor=Theme.Text, AutoSize=true, Margin=new Padding(3,2,3,3) },0,0);
+        stack.Controls.Add(new Label { Text=description, ForeColor=Theme.Muted, AutoSize=true, Margin=new Padding(3,0,3,12) },0,1);
+        body.Dock=DockStyle.Top; stack.Controls.Add(body,0,2);
+        card.Controls.Add(stack); return card;
+    }
+    private static TableLayoutPanel StackPage(string title,string description,Control body) {
+        var stack=new TableLayoutPanel { Dock=DockStyle.Top, AutoSize=true, ColumnCount=1, RowCount=3 };
+        stack.Controls.Add(new Label { Text=title, Font=new Font("Segoe UI",18,FontStyle.Bold), ForeColor=Theme.Text, AutoSize=true, Margin=new Padding(5,2,5,0) },0,0);
+        stack.Controls.Add(new Label { Text=description, ForeColor=Theme.Muted, AutoSize=true, Margin=new Padding(5,0,5,12) },0,1);
+        stack.Controls.Add(body,0,2); return stack;
+    }
     private static FlowLayoutPanel FormTable() => new() { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
     private static void Row(FlowLayoutPanel parent,string title,Control control) {
         var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(3) };
